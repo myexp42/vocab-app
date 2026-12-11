@@ -184,3 +184,5 @@
 | E2E-M3 | tests/e2e/m3.spec.ts | 首頁今日任務、一鍵開始、輪末複習、繼續今日任務、無字庫說明、AC-009 介面 |
 | UT-SES-* | tests/integration/session.test.ts | 建立、seed 可重現、同詞多模式、AC-013、作答評分、AC-002／003／004／005／006／010、暫停續學、摘要、schema v1→v2、舊備份還原 |
 | E2E-MODE-A～F、E2E-SES-* | tests/e2e/m2.spec.ts | 四選一、拼字（差異、提示、重試）、單字卡與英翻中自評、聽力技術跳過、暫停重整後續學、作答累計備份題數 |
+| IT-TILES | tests/integration/tiles.test.ts | ADR-009 字母排列：建立、答對只加字母排列熟悉度不動整體掌握度、可重試、統計列出分數、不算待複習也不進今日任務、方塊打亂可重現 |
+| E2E-TILES | tests/e2e/m2.spec.ts | 字母排列：排錯重試、首字母提示鎖第一格、排滿自動判；設定改按送出＋2 個干擾字母 |
