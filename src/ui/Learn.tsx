@@ -754,10 +754,25 @@ function Player({
   );
 }
 
-function SpeakButton({ onClick, label = '播放發音' }: { onClick: () => void; label?: string }) {
+function SpeakButton({ onClick, label = '播放發音' }: { onClick: () => unknown; label?: string }) {
+  // 按下立刻顯示「播放中」，念完才恢復；連點時以最後一次為準
+  const [playing, setPlaying] = useState(false);
+  const seq = useRef(0);
+  function handle() {
+    const n = ++seq.current;
+    setPlaying(true);
+    void Promise.resolve(onClick()).finally(() => {
+      if (seq.current === n) setPlaying(false);
+    });
+  }
   return (
-    <button className="btn small speak" onClick={onClick} aria-label={label}>
-      🔊 發音
+    <button
+      className={'btn small speak' + (playing ? ' playing' : '')}
+      onClick={handle}
+      aria-label={label}
+      aria-busy={playing}
+    >
+      {playing ? '🔊 播放中…' : '🔊 發音'}
     </button>
   );
 }
@@ -812,7 +827,7 @@ function AnswerCard({
 }: {
   item: SessionItem;
   showPhonetic: boolean;
-  onSpeak: () => void;
+  onSpeak: () => unknown;
 }) {
   return (
     <div className="answer">
@@ -878,7 +893,7 @@ function Feedback({
   item: SessionItem;
   result: SubmitResult;
   showPhonetic: boolean;
-  onSpeak: () => void;
+  onSpeak: () => unknown;
 }) {
   const a = result.attempt;
   const ref = useRef<HTMLHeadingElement>(null);

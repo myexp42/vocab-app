@@ -14,7 +14,11 @@ export interface TtsProvider {
 export const SLOW_RATE = 0.6;
 export const NORMAL_RATE = 0.9;
 
+/** 取消前一段後，等多久再念下一段（iOS 需要一點間隔） */
+export const CANCEL_GAP_MS = 80;
+
 let cached: SpeechSynthesisVoice | null | undefined;
+let current: SpeechSynthesisUtterance | null = null;
 
 function pick(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
   return (
@@ -58,19 +62,33 @@ async function webAvailable(): Promise<boolean> {
 async function webSpeak(text: string, opts: { slow?: boolean } = {}): Promise<void> {
   if (!(await webAvailable())) throw new DomainError('AUDIO_UNAVAILABLE', '發音目前無法播放', 'audio');
   const voice = await englishVoice();
-  speechSynthesis.cancel();
+  // iOS Safari：cancel() 後立刻 speak() 常被吞掉或延遲，造成「點好幾次才念」。
+  // 只在真的有東西在念時才 cancel，並稍等再念；沒在念就直接念。
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    await new Promise((r) => setTimeout(r, CANCEL_GAP_MS));
+  }
+  if (speechSynthesis.paused) speechSynthesis.resume(); // iOS 偶爾卡在暫停狀態
   await new Promise<void>((resolve, reject) => {
     const u = new SpeechSynthesisUtterance(text.replace(/\//g, ' '));
+    current = u; // 保留參照：WebKit 會回收沒被引用的 utterance，導致只念一半或不觸發 end
     u.lang = voice?.lang ?? 'en-US';
     if (voice) u.voice = voice;
     u.rate = opts.slow ? SLOW_RATE : NORMAL_RATE;
-    const guard = setTimeout(resolve, 8000); // 部分瀏覽器不觸發 end 事件
-    u.onend = () => {
+    const done = () => {
       clearTimeout(guard);
+      if (current === u) current = null;
+    };
+    const guard = setTimeout(() => {
+      done();
+      resolve();
+    }, 8000); // 部分瀏覽器不觸發 end 事件
+    u.onend = () => {
+      done();
       resolve();
     };
     u.onerror = (e) => {
-      clearTimeout(guard);
+      done();
       if (e.error === 'interrupted' || e.error === 'canceled') resolve();
       else reject(new DomainError('AUDIO_UNAVAILABLE', '發音目前無法播放', 'audio'));
     };

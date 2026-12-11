@@ -607,6 +607,9 @@ details summary {
   margin-left: 6px;
   vertical-align: middle;
 }
+.speak.playing {
+  opacity: 0.75;
+}
 .feedback {
   text-align: left;
   margin-top: 10px;
