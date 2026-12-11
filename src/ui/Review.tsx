@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../app/AppContext';
-import { ENABLED_MODES } from '../config/algorithm';
+import { PRACTICE_MODES } from '../config/algorithm';
 import { DEFAULT_SETTINGS, FOCUS_SESSION_MAX } from '../config/app';
 import { LEVEL_LABEL } from '../domain/catalog';
 import { LEVELS, type Level, type Mode } from '../domain/enums';
@@ -151,7 +151,7 @@ function ErrorBook({ onOpen }: { onOpen: (w: ReviewWord) => void }) {
             題型
             <select value={f.mode} onChange={(e) => set({ mode: e.target.value as Mode | 'all' })}>
               <option value="all">全部</option>
-              {ENABLED_MODES.map((m) => (
+              {PRACTICE_MODES.map((m) => (
                 <option key={m} value={m}>
                   {MODE_LABEL[m]}
                 </option>

@@ -164,6 +164,26 @@ function LearningSettings() {
             <option value="off">不使用提示</option>
           </select>
         </Field>
+        <Field label="字母排列：干擾字母" hint="多放幾個用不到的字母，難度較高">
+          <select
+            value={f.tiles_extra_letters}
+            onChange={(e) =>
+              set('tiles_extra_letters', Number(e.target.value) as Settings['tiles_extra_letters'])
+            }
+          >
+            <option value={0}>不加</option>
+            <option value={2}>多 2 個</option>
+          </select>
+        </Field>
+        <Field label="字母排列：判對錯">
+          <select
+            value={f.tiles_judge}
+            onChange={(e) => set('tiles_judge', e.target.value as Settings['tiles_judge'])}
+          >
+            <option value="auto">排滿就自動判</option>
+            <option value="submit">排好後按「送出」</option>
+          </select>
+        </Field>
         <Field label="答題後停留（毫秒）" hint="0 = 手動按「下一題」">
           <input
             type="number"

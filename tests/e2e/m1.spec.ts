@@ -81,10 +81,11 @@ test('換手機備份：提醒 → 備份檔 → 清除 → 從檔案還原 → 
   await dlg.getByRole('button', { name: '加入' }).click();
   await dlg.getByRole('button', { name: '完成' }).click();
 
-  // 首頁先完成首次設定，再看到提醒
+  // 首頁先完成首次設定；剛開始使用不跳備份提醒（滿 30 天或 500 題才提醒）
   await nav(page, '首頁');
   await page.getByRole('button', { name: '完成設定' }).click();
-  await expect(page.getByText('該備份了')).toBeVisible();
+  await expect(page.getByTestId('today')).toBeVisible();
+  await expect(page.getByText('該備份了')).toHaveCount(0);
 
   // 備份（桌面 Chromium 沒有分享選單 → 走下載）
   await nav(page, '設定');

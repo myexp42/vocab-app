@@ -3,13 +3,13 @@ import { DEFAULT_SETTINGS } from '../../src/config/app';
 import { validateSettings } from '../../src/services/settings';
 
 describe('UT-SET 設定驗證（5.6、SET-001／004）', () => {
-  it('預設值合法（新字 20、複習 50、提醒 7 天或 200 題）', () => {
+  it('預設值合法（新字 20、複習 50、提醒 30 天或 500 題）', () => {
     expect(() => validateSettings(DEFAULT_SETTINGS)).not.toThrow();
     expect(DEFAULT_SETTINGS).toMatchObject({
       daily_new: 20,
       daily_review_cap: 50,
-      backup_remind_days: 7,
-      backup_remind_attempts: 200,
+      backup_remind_days: 30,
+      backup_remind_attempts: 500,
     });
   });
   it('0 代表關閉該類任務，合法', () => {

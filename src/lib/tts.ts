@@ -96,6 +96,29 @@ async function webSpeak(text: string, opts: { slow?: boolean } = {}): Promise<vo
   });
 }
 
+/**
+ * App 啟動時呼叫：先載入語音清單，並在第一次點畫面時播一段無聲語音「解鎖」。
+ * iOS 只允許在點擊當下開始念；第一次念若要等語音清單，會離開點擊當下而被擋掉。
+ */
+export function warmUpTts(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  void englishVoice();
+  const unlock = () => {
+    window.removeEventListener('touchend', unlock, true);
+    window.removeEventListener('click', unlock, true);
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) return;
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    } catch {
+      /* 不支援時略過 */
+    }
+  };
+  window.addEventListener('touchend', unlock, true);
+  window.addEventListener('click', unlock, true);
+}
+
 function webStop(): void {
   try {
     speechSynthesis.cancel();

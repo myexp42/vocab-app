@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSpellingCorrect, similarity, spellingDiff } from '../../src/algorithms/spelling';
+import { isSpellingCorrect, partialReveal, similarity, spellingDiff } from '../../src/algorithms/spelling';
 import {
   balancedSlots,
   listeningDistractors,
@@ -73,5 +73,18 @@ describe('UT-MCQ 干擾項（6.5、6.7）', () => {
   it('正解位置均衡', () => {
     const s = balancedSlots(8, createRng(3));
     expect([0, 1, 2, 3].map((k) => s.filter((x) => x === k).length)).toEqual([2, 2, 2, 2]);
+  });
+});
+
+describe('拼字提示：顯示部分字母（partial_reveal）', () => {
+  it('每個字的第 1、3、5… 個字母顯示', () => {
+    expect(partialReveal('apple')).toBe('a_p_e');
+    expect(partialReveal('cat')).toBe('c_t');
+    expect(partialReveal('go')).toBe('g_');
+  });
+  it('多字片語每個字重新起算，空白、連字號、撇號保留', () => {
+    expect(partialReveal('ice cream')).toBe('i_e c_e_m');
+    expect(partialReveal('T-shirt')).toBe('T-s_i_t');
+    expect(partialReveal("don't")).toBe("d_n't");
   });
 });

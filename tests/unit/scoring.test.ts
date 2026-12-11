@@ -14,6 +14,7 @@ describe('UT-ALG-02 evidence_factor 與 quality（7.2）', () => {
   it('evidence_factor：無提示 1；首字母 .75；長度 .85；多項相乘；最低 .40', () => {
     expect(evidenceFactor(none)).toBe(1);
     expect(evidenceFactor({ hints: [{ type: 'first_letter', at_ms: 1 }], attempt_no: 1 })).toBe(0.75);
+    expect(evidenceFactor({ hints: [{ type: 'audio', at_ms: 1 }], attempt_no: 1 })).toBe(0.85); // 拼字聽發音
     expect(evidenceFactor({ hints: [{ type: 'length', at_ms: 1 }], attempt_no: 1 })).toBe(0.85);
     expect(
       evidenceFactor({

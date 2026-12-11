@@ -35,6 +35,10 @@ export function validateSettings(s: Settings): void {
     throw new DomainError('VALIDATION_ERROR', '每日安排不正確', 'arrangement');
   if (!['ask', 'allow', 'off'].includes(s.hint_policy))
     throw new DomainError('VALIDATION_ERROR', '提示策略不正確', 'hint_policy');
+  if (s.tiles_extra_letters !== 0 && s.tiles_extra_letters !== 2)
+    throw new DomainError('VALIDATION_ERROR', '字母排列的干擾字母不正確', 'tiles_extra_letters');
+  if (!['auto', 'submit'].includes(s.tiles_judge))
+    throw new DomainError('VALIDATION_ERROR', '字母排列的判題方式不正確', 'tiles_judge');
   if (s.timezone) {
     try {
       new Intl.DateTimeFormat('en', { timeZone: s.timezone });
@@ -45,8 +49,11 @@ export function validateSettings(s: Settings): void {
 }
 
 export async function updateSettings(db: VocabDb, patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings(db)), ...patch };
-  validateSettings(next);
-  await db.settings.put({ key: KEY, value: next });
-  return next;
+  // 讀取＋合併＋寫入放在同一個交易：連續快速改兩個設定時，後一次不會蓋掉前一次
+  return db.transaction('rw', db.settings, async () => {
+    const next = { ...(await getSettings(db)), ...patch };
+    validateSettings(next);
+    await db.settings.put({ key: KEY, value: next });
+    return next;
+  });
 }

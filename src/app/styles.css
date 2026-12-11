@@ -593,6 +593,10 @@ details summary {
   font-weight: 700;
   margin: 4px 0;
 }
+.hint-text .reveal {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  letter-spacing: 0.3em;
+}
 .answer {
   text-align: left;
   border-top: 2px dashed color-mix(in srgb, var(--ink) 25%, transparent);
@@ -812,7 +816,8 @@ details summary {
   align-items: center;
   min-width: 0;
 }
-.bar {
+/* 只套用在統計頁長條圖；不加 .bars 會蓋掉學習頁的進度條 */
+.bars .bar {
   width: 100%;
   max-width: 34px;
   min-height: 2px;
@@ -869,4 +874,76 @@ button:focus-visible {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* 字母排列（ADR-009） */
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 0 6px;
+}
+.slot {
+  width: 44px;
+  height: 52px;
+  border: 3px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: 800 26px/1 var(--rd);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.slot.empty {
+  border-style: dashed;
+  opacity: 0.55;
+  cursor: default;
+}
+.slot.next {
+  opacity: 1;
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+.slot.locked {
+  background: color-mix(in srgb, var(--teal) 22%, var(--card));
+  cursor: default;
+}
+.slots .gap {
+  width: 18px;
+}
+.slots .fixed {
+  width: 22px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  font: 800 26px var(--rd);
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+.tile {
+  width: 52px;
+  height: 56px;
+  border: 3px solid var(--line);
+  border-radius: 14px;
+  background: #fff8d6;
+  color: #1d1a2f;
+  font: 800 28px/1 var(--rd);
+  box-shadow: 0 4px 0 var(--line);
+  cursor: pointer;
+  padding: 0;
+}
+.tile:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--line);
+}
+.tile.used {
+  visibility: hidden;
 }

@@ -12,6 +12,7 @@ class FakeUtterance {
 
 function setup(state: { speaking: boolean; pending?: boolean; paused?: boolean }) {
   const calls: string[] = [];
+  const listeners = new Map<string, () => void>();
   const synth = {
     ...{ pending: false, paused: false },
     ...state,
@@ -21,16 +22,20 @@ function setup(state: { speaking: boolean; pending?: boolean; paused?: boolean }
       synth.speaking = false;
     }),
     resume: vi.fn(() => calls.push('resume')),
-    speak: vi.fn((u: FakeUtterance) => {
-      calls.push('speak:' + u.text);
+    speak: vi.fn((u: FakeUtterance & { volume?: number }) => {
+      calls.push('speak:' + u.text + (u.volume === 0 ? '(muted)' : ''));
       queueMicrotask(() => u.onend?.());
     }),
     addEventListener: vi.fn(),
   };
-  vi.stubGlobal('window', { speechSynthesis: synth });
+  vi.stubGlobal('window', {
+    speechSynthesis: synth,
+    addEventListener: (t: string, f: () => void) => listeners.set(t, f),
+    removeEventListener: (t: string) => listeners.delete(t),
+  });
   vi.stubGlobal('speechSynthesis', synth);
   vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
-  return { synth, calls };
+  return { synth, calls, listeners };
 }
 
 describe('tts（iOS 發音延遲／漏念修正）', () => {
@@ -58,5 +63,15 @@ describe('tts（iOS 發音延遲／漏念修正）', () => {
     const { speak } = await import('../../src/lib/tts');
     await speak('cat');
     expect(calls).toEqual(['resume', 'speak:cat']);
+  });
+
+  it('第一次點畫面時播無聲語音解鎖，之後不再重複', async () => {
+    const { calls, listeners } = setup({ speaking: false });
+    const { warmUpTts } = await import('../../src/lib/tts');
+    warmUpTts();
+    expect(listeners.has('click')).toBe(true);
+    listeners.get('click')!();
+    expect(calls).toEqual(['speak: (muted)']);
+    expect(listeners.size).toBe(0); // touchend、click 都移除
   });
 });

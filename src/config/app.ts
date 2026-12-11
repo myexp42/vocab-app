@@ -13,10 +13,13 @@ export const DEFAULT_SETTINGS = {
   auto_play_audio: true,
   show_phonetic: true,
   hint_policy: 'ask' as 'ask' | 'allow' | 'off', // ask = 使用前先說明會降低增幅
+  /** 字母排列（ADR-009）：多放幾個干擾字母、填滿自動判對錯或按「送出」 */
+  tiles_extra_letters: 0 as 0 | 2,
+  tiles_judge: 'auto' as 'auto' | 'submit',
   feedback_dwell_ms: 0, // 0 = 手動按下一題
   timezone: '', // 空字串 = 使用裝置時區
-  backup_remind_days: 7,
-  backup_remind_attempts: 200,
+  backup_remind_days: 30, // 需求方指定：30 天或 500 題，先到先提醒
+  backup_remind_attempts: 500,
   active_wordbook_ids: [] as string[],
   onboarded: false,
   /** 上次開始練習的設定（FR-HOME-002：下次沿用） */

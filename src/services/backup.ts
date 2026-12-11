@@ -206,6 +206,8 @@ export interface ReminderInput {
   last_backup_at: string | null;
   attempts_since: number;
   has_user_data: boolean;
+  /** 從未備份時，從第一次產生資料（第一次作答或建立自訂字庫）起算天數 */
+  first_use_at?: string | null;
   remind_days: number;
   remind_attempts: number;
 }
@@ -222,7 +224,12 @@ const DAY = 86_400_000;
 export function backupReminder(i: ReminderInput): ReminderState {
   const days_since = i.last_backup_at ? Math.floor((i.now - Date.parse(i.last_backup_at)) / DAY) : null;
   if (!i.has_user_data) return { due: false, reason: null, days_since };
-  if (days_since === null) return { due: true, reason: 'never', days_since };
+  if (days_since === null) {
+    // 從未備份：同樣等到滿天數或滿題數才提醒，不在第一次使用就跳出來
+    const first = i.first_use_at ? Date.parse(i.first_use_at) : i.now;
+    const due = i.attempts_since >= i.remind_attempts || Math.floor((i.now - first) / DAY) >= i.remind_days;
+    return due ? { due: true, reason: 'never', days_since } : { due: false, reason: null, days_since };
+  }
   if (i.attempts_since >= i.remind_attempts) return { due: true, reason: 'attempts', days_since };
   if (days_since >= i.remind_days) return { due: true, reason: 'days', days_since };
   return { due: false, reason: null, days_since };
@@ -233,6 +240,14 @@ export async function hasUserData(db: VocabDb): Promise<boolean> {
   if ((await db.wordbooks.where('type').notEqual('builtin').count()) > 0) return true;
   if ((await db.senses.filter((s) => s.source_type !== 'builtin').count()) > 0) return true;
   return ((await getMeta<number>(db, 'attempts_since_backup')) ?? 0) > 0;
+}
+
+/** 第一次產生使用者資料的時間：最早的作答或最早建立的自訂字庫 */
+async function firstUseAt(db: VocabDb): Promise<string | null> {
+  const a = (await db.attempts.orderBy('answered_at').first())?.answered_at ?? null;
+  const books = await db.wordbooks.where('type').notEqual('builtin').toArray();
+  const times = [a, ...books.map((b) => b.created_at)].filter((t): t is string => !!t).sort();
+  return times[0] ?? null;
 }
 
 export async function reminderState(
@@ -247,6 +262,7 @@ export async function reminderState(
     last_backup_at,
     attempts_since,
     has_user_data: await hasUserData(db),
+    first_use_at: last_backup_at ? null : await firstUseAt(db),
     remind_days: remind.days,
     remind_attempts: remind.attempts,
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../app/AppContext';
 import { FavoriteStar } from './Favorites';
 import { POS_LABEL } from '../domain/catalog';
@@ -13,11 +13,12 @@ import type {
   SubmitResult,
 } from '../domain/learning';
 import type { HintEvent } from '../algorithms/scoring';
-import type { DiffOp } from '../algorithms/spelling';
+import { partialReveal, type DiffOp } from '../algorithms/spelling';
 import { SessionService, type SessionSummary } from '../services/session';
 import type { WordbookSummary } from '../services/catalog';
 import { effectiveTimeZone } from '../services/settings';
 import { newId } from '../lib/id';
+import { createRng, shuffled } from '../lib/random';
 import { speak, stopSpeaking } from '../lib/tts';
 import { Field, Notice, errorText } from './kit';
 
@@ -30,18 +31,20 @@ export const MODE_LABEL: Record<Mode, string> = {
   spelling: '拼字',
   listening: '聽力',
   flashcard: '單字卡',
+  tiles: '字母排列',
 };
 const RATING_LABEL: Record<SelfRating, string> = { remembered: '記得', fuzzy: '模糊', unknown: '不會' };
 const SOURCE_LABEL = { today: '今日任務', errors: '錯題練習', favorites: '收藏練習' } as const;
 const HINT_NOTE = '使用提示仍可繼續作答，但本題熟悉度增幅會較低。';
 
 /** 學習頁可勾選的題型（四選一拆成兩個方向；見 ADR-004） */
-type Kind = 'mcq_en_zh' | 'mcq_zh_en' | 'spelling' | 'listening';
+type Kind = 'mcq_en_zh' | 'mcq_zh_en' | 'spelling' | 'listening' | 'tiles';
 const KINDS: { key: Kind; label: string; desc: string }[] = [
   { key: 'mcq_en_zh', label: '四選一：英選中', desc: '看英文，從四個中文選出意思' },
   { key: 'mcq_zh_en', label: '四選一：中選英', desc: '看中文，從四個英文選出正確的字' },
   { key: 'spelling', label: '拼字', desc: '看中文拼出英文' },
   { key: 'listening', label: '聽力', desc: '聽發音選出單字' },
+  { key: 'tiles', label: '字母排列', desc: '把打亂的字母排成英文（另計分數，不算入拼字）' },
 ];
 
 function kindsFromConfig(c: SessionConfig | null | undefined): Kind[] {
@@ -53,6 +56,7 @@ function kindsFromConfig(c: SessionConfig | null | undefined): Kind[] {
   }
   if (c.modes.includes('spelling')) out.push('spelling');
   if (c.modes.includes('listening')) out.push('listening');
+  if (c.modes.includes('tiles')) out.push('tiles');
   return out.length ? out : ['mcq_en_zh', 'mcq_zh_en'];
 }
 
@@ -62,7 +66,7 @@ function configModes(kinds: Kind[]): Pick<SessionConfig, 'modes' | 'mcq_directio
     .map((k) => (k === 'mcq_en_zh' ? 'en_zh' : 'zh_en') as McqDirection);
   const modes: Mode[] = [
     ...(dirs.length ? (['mcq'] as Mode[]) : []),
-    ...kinds.filter((k): k is 'spelling' | 'listening' => !k.startsWith('mcq_')),
+    ...kinds.filter((k): k is 'spelling' | 'listening' | 'tiles' => !k.startsWith('mcq_')),
   ];
   return dirs.length ? { modes, mcq_directions: dirs } : { modes };
 }
@@ -439,6 +443,8 @@ function Player({
       else if (
         item.mode === 'en_to_zh' ||
         item.mode === 'flashcard' ||
+        item.mode === 'spelling' || // 拼字：開頭自動念一次不算提示；主動按「聽發音」才算
+        item.mode === 'tiles' ||
         (item.mode === 'mcq' && item.direction === 'en_zh')
       )
         speak(item.word).catch(() => undefined); // 看英文的題目：先唸一次（初學「四選一英選中＋發音」）
@@ -539,7 +545,9 @@ function Player({
     );
 
   const subjective = item.mode === 'en_to_zh' || item.mode === 'zh_to_en' || item.mode === 'flashcard';
-  const canHint = (item.mode === 'spelling' || item.mode === 'zh_to_en') && settings.hint_policy !== 'off';
+  const canHint =
+    (item.mode === 'spelling' || item.mode === 'zh_to_en' || item.mode === 'tiles') &&
+    settings.hint_policy !== 'off';
 
   return (
     <div className="player">
@@ -619,9 +627,11 @@ function Player({
             <p className="q-label">
               {item.mode === 'spelling'
                 ? '拼出這個字'
-                : item.mode === 'mcq'
-                  ? '英文是哪一個？'
-                  : '英文怎麼說？想好再看答案'}
+                : item.mode === 'tiles'
+                  ? '把字母排成這個字'
+                  : item.mode === 'mcq'
+                    ? '英文是哪一個？'
+                    : '英文怎麼說？想好再看答案'}
             </p>
             <p className="q-word">
               <span className="tag">{POS_LABEL[item.part_of_speech]}</span> {item.meaning_zh}
@@ -641,6 +651,8 @@ function Player({
                 hints={hints}
                 policy={settings.hint_policy}
                 onHint={(h) => setHints((x) => [...x, h])}
+                kind={item.mode === 'spelling' ? 'spelling' : item.mode === 'tiles' ? 'tiles' : 'plain'}
+                onSpeak={() => play()}
                 elapsed={() => Math.round(performance.now() - shownAt.current)}
               />
             )}
@@ -658,6 +670,20 @@ function Player({
                   </button>
                 ))}
               </div>
+            )}
+
+            {item.mode === 'tiles' && (
+              <TilesBoard
+                // 換題、重試、用首字母提示時重新開始（首字母提示會清掉已排的並鎖住第一格）
+                key={`${item.id}:${st.result?.attempt.attempt_no ?? 0}:${hints.some((h) => h.type === 'first_letter')}`}
+                seedKey={`${item.id}:${st.result?.attempt.attempt_no ?? 0}`}
+                word={item.word}
+                firstLetter={hints.some((h) => h.type === 'first_letter')}
+                extra={settings.tiles_extra_letters}
+                judge={settings.tiles_judge}
+                busy={busy}
+                onSubmit={(answer) => submit({ answer })}
+              />
             )}
 
             {item.mode === 'spelling' && (
@@ -754,7 +780,15 @@ function Player({
   );
 }
 
-function SpeakButton({ onClick, label = '播放發音' }: { onClick: () => unknown; label?: string }) {
+function SpeakButton({
+  onClick,
+  label = '播放發音',
+  children = '🔊 發音',
+}: {
+  onClick: () => unknown;
+  label?: string;
+  children?: ReactNode;
+}) {
   // 按下立刻顯示「播放中」，念完才恢復；連點時以最後一次為準
   const [playing, setPlaying] = useState(false);
   const seq = useRef(0);
@@ -772,8 +806,141 @@ function SpeakButton({ onClick, label = '播放發音' }: { onClick: () => unkno
       aria-label={label}
       aria-busy={playing}
     >
-      {playing ? '🔊 播放中…' : '🔊 發音'}
+      {playing ? '🔊 播放中…' : children}
     </button>
+  );
+}
+
+/** 字母排列的方塊（ADR-009）：每題、每次重試依題目 id 決定打亂順序，可重現 */
+const isLetter = (c: string) => /[A-Za-z]/.test(c);
+function seedOf(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+export function tilesFor(word: string, extra: number, key: string): string[] {
+  const rng = createRng(seedOf(key));
+  const letters = [...word].filter(isLetter);
+  const pool = [...letters];
+  for (let i = 0; i < extra; i++) pool.push('abcdefghiklmnoprstuwy'[Math.floor(rng() * 21)]!);
+  let out = shuffled(pool, rng);
+  // 打亂後剛好是正解就再洗一次（只有一個字母的字例外）
+  for (let n = 0; n < 5 && out.slice(0, letters.length).join('') === letters.join('') && pool.length > 1; n++)
+    out = shuffled(pool, rng);
+  return out;
+}
+
+function TilesBoard({
+  word,
+  seedKey,
+  firstLetter,
+  extra,
+  judge,
+  busy,
+  onSubmit,
+}: {
+  word: string;
+  /** 決定打亂順序（同一題同一次作答固定） */
+  seedKey: string;
+  /** 用了「第一個字母」提示：第一格固定填好 */
+  firstLetter: boolean;
+  extra: number;
+  judge: 'auto' | 'submit';
+  busy: boolean;
+  onSubmit: (answer: string) => unknown;
+}) {
+  const chars = useMemo(() => [...word], [word]);
+  const tiles = useMemo(() => tilesFor(word, extra, seedKey), [word, extra, seedKey]);
+  const firstIdx = chars.findIndex(isLetter);
+  // slots[i]：第 i 個字元放的是哪個方塊（-1 = 空）；非字母（空白、連字號）不用排
+  const locked = firstLetter ? firstIdx : -1;
+  const [slots, setSlots] = useState<number[]>(() =>
+    chars.map((_, i) => (i === locked ? tiles.findIndex((ch) => ch === chars[i]) : -1)),
+  );
+  const sent = useRef(false);
+
+  const used = new Set(slots.filter((t) => t >= 0));
+  const open = chars.map((c, i) => (isLetter(c) && slots[i] === -1 ? i : -1)).filter((i) => i >= 0);
+  const full = open.length === 0;
+  const answer = chars.map((c, i) => (isLetter(c) ? (tiles[slots[i]!] ?? '') : c)).join('');
+
+  function send() {
+    if (!full || busy || sent.current) return;
+    sent.current = true;
+    void Promise.resolve(onSubmit(answer)).finally(() => (sent.current = false));
+  }
+  useEffect(() => {
+    if (!full || judge !== 'auto') return;
+    const t = setTimeout(send, 350); // 讓孩子看到最後一個字母放上去
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full, judge]);
+
+  const place = (t: number) => {
+    if (busy || full || used.has(t)) return;
+    setSlots((s) => s.map((v, i) => (i === open[0] ? t : v)));
+  };
+  const remove = (i: number) => {
+    if (busy || i === locked) return;
+    setSlots((s) => s.map((v, k) => (k === i ? -1 : v)));
+  };
+  const clear = () => setSlots((s) => s.map((v, i) => (i === locked ? v : -1)));
+
+  return (
+    <div className="tiles-board">
+      <div className="slots" role="group" aria-label="答案格">
+        {chars.map((c, i) =>
+          !isLetter(c) ? (
+            c === ' ' ? (
+              <span key={i} className="gap" aria-hidden="true" />
+            ) : (
+              <span key={i} className="fixed en">
+                {c}
+              </span>
+            )
+          ) : (
+            <button
+              key={i}
+              type="button"
+              className={
+                'slot en' +
+                (slots[i] === -1 ? ' empty' : '') +
+                (i === open[0] ? ' next' : '') +
+                (i === locked ? ' locked' : '')
+              }
+              onClick={() => remove(i)}
+              aria-label={`第 ${i + 1} 格：${slots[i] === -1 ? '空' : tiles[slots[i]!]}`}
+            >
+              {slots[i] === -1 ? '' : tiles[slots[i]!]}
+            </button>
+          ),
+        )}
+      </div>
+      <div className="tiles" role="group" aria-label="字母">
+        {tiles.map((ch, t) => (
+          <button
+            key={t}
+            type="button"
+            className={'tile en' + (used.has(t) ? ' used' : '')}
+            disabled={used.has(t) || busy}
+            onClick={() => place(t)}
+            aria-label={`字母 ${ch}`}
+          >
+            {ch}
+          </button>
+        ))}
+      </div>
+      <div className="row center-row">
+        <button type="button" className="btn small" onClick={clear} disabled={busy}>
+          清除
+        </button>
+        {judge === 'submit' && (
+          <button type="button" className="btn primary" onClick={send} disabled={!full || busy}>
+            送出
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -782,40 +949,72 @@ function HintBar({
   hints,
   policy,
   onHint,
+  kind,
+  onSpeak,
   elapsed,
 }: {
   word: string;
   hints: HintEvent[];
   policy: 'ask' | 'allow' | 'off';
   onHint: (h: HintEvent) => void;
+  /** spelling：聽發音、字數、首字母、部分字母；tiles：聽發音、首字母（填入第一格）；plain：字數、首字母 */
+  kind: 'spelling' | 'tiles' | 'plain';
+  onSpeak: () => unknown;
   elapsed: () => number;
 }) {
   const has = (t: string) => hints.some((h) => h.type === t);
-  const use = (type: 'length' | 'first_letter') => onHint({ type, at_ms: elapsed() });
+  const take = (type: 'length' | 'first_letter' | 'partial_reveal' | 'audio') =>
+    onHint({ type, at_ms: elapsed() });
   const letters = word.replace(/[^A-Za-z]/g, '').length;
+  // 聽發音可以一直按；提示只記一次
+  const listen = () => {
+    if (!has('audio')) take('audio');
+    return onSpeak();
+  };
+  const audioOk = kind !== 'plain';
+  const lengthOk = kind !== 'tiles';
+  const partialOk = kind === 'spelling';
+  const unused =
+    (lengthOk && !has('length')) ||
+    !has('first_letter') ||
+    (audioOk && !has('audio')) ||
+    (partialOk && !has('partial_reveal'));
   return (
     <div className="hints">
       <div className="row">
-        {!has('length') && (
-          <button className="btn small" onClick={() => use('length')}>
+        {audioOk && (
+          <SpeakButton onClick={listen} label="提示：聽發音">
+            {has('audio') ? '🔊 再聽一次' : '提示：🔊 聽發音'}
+          </SpeakButton>
+        )}
+        {lengthOk && !has('length') && (
+          <button className="btn small" onClick={() => take('length')}>
             提示：字數
           </button>
         )}
         {!has('first_letter') && (
-          <button className="btn small" onClick={() => use('first_letter')}>
+          <button className="btn small" onClick={() => take('first_letter')}>
             提示：第一個字母
           </button>
         )}
-        {policy === 'ask' && (!has('length') || !has('first_letter')) && (
-          <span className="muted small hint-note">{HINT_NOTE}</span>
+        {partialOk && !has('partial_reveal') && (
+          <button className="btn small" onClick={() => take('partial_reveal')}>
+            提示：顯示部分字母
+          </button>
         )}
+        {policy === 'ask' && unused && <span className="muted small hint-note">{HINT_NOTE}</span>}
       </div>
       {has('length') && (
         <p className="hint-text">
           共 {letters} 個字母{word.includes(' ') ? `（${word.split(' ').length} 個字）` : ''}
         </p>
       )}
-      {has('first_letter') && <p className="hint-text">第一個字母是「{word[0]}」</p>}
+      {has('first_letter') && kind !== 'tiles' && <p className="hint-text">第一個字母是「{word[0]}」</p>}
+      {has('partial_reveal') && (
+        <p className="hint-text">
+          部分字母：<span className="en reveal">{partialReveal(word)}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -873,6 +1072,22 @@ function DiffView({ ops }: { ops: DiffOp[] }) {
   );
 }
 
+function TilesAnswer({ got, word }: { got: string; word: string }) {
+  return (
+    <p className="diff en" aria-label="排列結果">
+      {[...got].map((ch, i) =>
+        ch.toLowerCase() === (word[i] ?? '').toLowerCase() ? (
+          <span key={i}>{ch}</span>
+        ) : (
+          <mark key={i} title={`應該是 ${word[i] ?? ''}`}>
+            {ch}
+          </mark>
+        ),
+      )}
+    </p>
+  );
+}
+
 function diffSummary(ops: DiffOp[]): string {
   const c = { missing: 0, extra: 0, replace: 0, swap: 0 };
   for (const o of ops) if (o.op !== 'ok') c[o.op]++;
@@ -921,6 +1136,13 @@ function Feedback({
           </p>
           <DiffView ops={result.diff} />
           <p className="muted small">底線是少寫的字母，刪除線是多寫的，標色是寫錯的。</p>
+        </>
+      )}
+      {item.mode === 'tiles' && !result.correct && a.answer_raw && (
+        <>
+          <p>你排的是：</p>
+          <TilesAnswer got={a.answer_raw} word={item.word} />
+          <p className="muted small">標色的是放錯位置的字母。</p>
         </>
       )}
       {result.can_retry && <p>可以再試一次，或直接看答案。</p>}

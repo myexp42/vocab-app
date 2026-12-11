@@ -7,7 +7,7 @@ async function setup(page: Page, opts: { modes: string[]; count: number; plan?: 
     .or(page.locator('form', { has: page.getByRole('heading', { name: '開始練習' }) }));
   await form.getByLabel(/國小（測試）/).check();
   // 「四選一」= 英選中＋中選英兩個方向
-  for (const label of ['四選一：英選中', '四選一：中選英', '拼字', '聽力']) {
+  for (const label of ['四選一：英選中', '四選一：中選英', '拼字', '聽力', '字母排列']) {
     const box = form.getByRole('checkbox', { name: new RegExp(`^${label}`) });
     const want = opts.modes.includes(label) || (opts.modes.includes('四選一') && label.startsWith('四選一'));
     if (want) await box.check();
@@ -79,6 +79,52 @@ test('AC-003／AC-010 拼字：答錯顯示差異 → 用提示重試答對', as
   await expect(page.getByText('1 題（不影響第一次答對的比例）')).toBeVisible();
 });
 
+test('拼字提示：聽發音、顯示部分字母（各記一次提示）', async ({ page }) => {
+  await setup(page, { modes: ['拼字'], count: 1 });
+  await expect(page.locator('.q-word')).toContainText('蘋果');
+  await page.getByRole('button', { name: '提示：聽發音' }).click();
+  await expect(page.getByRole('button', { name: '提示：聽發音' })).toContainText(/再聽一次|播放中/);
+  await page.getByRole('button', { name: '提示：顯示部分字母' }).click();
+  await expect(page.getByText('a_p_e')).toBeVisible();
+  await expect(page.getByRole('button', { name: '提示：顯示部分字母' })).toHaveCount(0);
+  await page.getByLabel('輸入英文').fill('apple');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /答對/ })).toBeVisible();
+});
+
+test('字母排列：排錯可重試；用首字母提示鎖住第一格，排滿自動判對（ADR-009）', async ({ page }) => {
+  await setup(page, { modes: ['字母排列'], count: 1 });
+  await expect(page.getByText('把字母排成這個字')).toBeVisible();
+  await expect(page.locator('.q-word')).toContainText('蘋果');
+  // 故意排錯：e l p p a
+  for (const ch of 'elppa') await page.locator(`.tile:not(.used)[aria-label="字母 ${ch}"]`).first().click();
+  await expect(page.getByRole('heading', { name: '✕ 答錯了' })).toBeVisible();
+  await expect(page.getByLabel('排列結果')).toContainText('elppa');
+  await page.getByRole('button', { name: '再試一次' }).click();
+  // 首字母提示：第一格固定為 a，只要再排 pple
+  await page.getByRole('button', { name: '提示：第一個字母' }).click();
+  await expect(page.getByRole('button', { name: '第 1 格：a' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '提示：字數' })).toHaveCount(0);
+  for (const ch of 'pple') await page.locator(`.tile:not(.used)[aria-label="字母 ${ch}"]`).first().click();
+  await expect(page.getByRole('heading', { name: '✓ 這次答對了' })).toBeVisible();
+});
+
+test('字母排列：設定改成按「送出」＋多 2 個干擾字母', async ({ page }) => {
+  await page.goto('/#prefs');
+  await page.getByLabel('字母排列：干擾字母').selectOption('2');
+  await page.getByLabel('字母排列：判對錯').selectOption('submit');
+  await expect(page.getByText('已自動儲存。')).toBeVisible();
+  await expect(page.getByLabel('字母排列：判對錯')).toHaveValue('submit');
+  await setup(page, { modes: ['字母排列'], count: 1 });
+  await expect(page.locator('.tile')).toHaveCount(7); // apple 5 個 + 干擾 2 個
+  const send = page.getByRole('button', { name: '送出' });
+  await expect(send).toBeDisabled();
+  for (const ch of 'apple') await page.locator(`.tile:not(.used)[aria-label="字母 ${ch}"]`).first().click();
+  await expect(page.getByRole('heading', { name: /答對|答錯/ })).toHaveCount(0); // 不會自動判
+  await send.click();
+  await expect(page.getByRole('heading', { name: '✓ 答對了' })).toBeVisible();
+});
+
 test('聽力：可播放就作答；無法播放時可技術跳過且不計分（AC-004）', async ({ page }) => {
   await setup(page, { modes: ['聽力'], count: 1 });
   const skip = page.getByRole('button', { name: '跳過本題（不計分）' });
@@ -113,7 +159,7 @@ test('AC-006 暫停後重新整理，從上次的題目繼續', async ({ page })
   await expect(page.locator('.q-word')).toHaveText(second);
 });
 
-test('作答後首頁備份提醒會累計作答題數', async ({ page }) => {
+test('剛開始作答不跳備份提醒；設定頁顯示從未備份', async ({ page }) => {
   await setup(page, { modes: ['四選一'], count: 1 });
   await answerMcqCorrectly(page);
   await page.getByRole('button', { name: '看結果' }).click();
@@ -121,7 +167,8 @@ test('作答後首頁備份提醒會累計作答題數', async ({ page }) => {
   await expect(page.getByText('上次備份：從未備份')).toBeVisible();
   await page.getByRole('navigation', { name: '主選單' }).getByRole('link', { name: '首頁' }).click();
   await page.getByRole('button', { name: '完成設定' }).click();
-  await expect(page.getByText('該備份了')).toBeVisible();
+  await expect(page.getByTestId('today')).toBeVisible();
+  await expect(page.getByText('該備份了')).toHaveCount(0);
 });
 
 test('順序預設隨機；開始後會記住這次的設定，重新整理後沿用', async ({ page }) => {
@@ -180,10 +227,10 @@ test('其他可修改的選項：改了就記住，重新整理後沿用', async
   await expect(page.getByLabel(/只匯入有效列/)).not.toBeChecked();
 });
 
-test('學習模式只剩四選一（英選中、中選英）、拼字、聽力；可只練中選英', async ({ page }) => {
+test('學習模式：四選一（英選中、中選英）、拼字、聽力、字母排列；可只練中選英', async ({ page }) => {
   await page.goto('/#learn');
   const form = page.locator('form', { has: page.getByRole('heading', { name: '開始練習' }) });
-  await expect(form.getByRole('checkbox')).toHaveCount(3 + 4); // 3 個字庫 + 4 種題型
+  await expect(form.getByRole('checkbox')).toHaveCount(3 + 5); // 3 個字庫 + 5 種題型（ADR-009 加字母排列）
   for (const gone of ['英翻中', '中翻英', '單字卡'])
     await expect(form.getByText(gone, { exact: true })).toHaveCount(0);
   await setup(page, { modes: ['四選一：中選英'], count: 2 });

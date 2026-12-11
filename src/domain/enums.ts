@@ -1,6 +1,7 @@
 // 規格書 V2.0 附錄 A.1 列舉值。所有程式一律引用這裡，不在各處寫字串常數。
 
-export const MODES = ['en_to_zh', 'zh_to_en', 'mcq', 'spelling', 'listening', 'flashcard'] as const;
+// tiles：字母排列（M6 後新增，見 ADR-009）
+export const MODES = ['en_to_zh', 'zh_to_en', 'mcq', 'spelling', 'listening', 'flashcard', 'tiles'] as const;
 export type Mode = (typeof MODES)[number];
 
 /** 主觀自評模式（6.3 / 6.4 / 6.8）；其餘為客觀判題模式 */
@@ -26,7 +27,15 @@ export const ERROR_TYPES = [
 ] as const;
 export type ErrorType = (typeof ERROR_TYPES)[number];
 
-export const HINT_TYPES = ['length', 'first_letter', 'partial_reveal', 'replay', 'slow_audio'] as const;
+// audio：拼字題主動按「聽發音」（題目開頭的自動播放不算）
+export const HINT_TYPES = [
+  'length',
+  'first_letter',
+  'partial_reveal',
+  'replay',
+  'slow_audio',
+  'audio',
+] as const;
 export type HintType = (typeof HINT_TYPES)[number];
 
 export const WORDBOOK_TYPES = ['builtin', 'custom', 'imported'] as const;

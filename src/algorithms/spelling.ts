@@ -78,3 +78,20 @@ export function similarity(answer: string, expected: string): number {
   if (len === 0) return 1;
   return 1 - editDistance(a, b) / len;
 }
+
+/**
+ * 拼字提示「顯示部分字母」：每個字的第 1、3、5… 個字母顯示，其餘以 _ 代替；
+ * 空白、連字號、撇號照原樣保留。例：apple → a_p_e、ice cream → i_e c_e_m
+ */
+export function partialReveal(word: string): string {
+  let k = 0;
+  return [...word]
+    .map((ch) => {
+      if (!/[A-Za-z]/.test(ch)) {
+        k = 0;
+        return ch;
+      }
+      return k++ % 2 === 0 ? ch : '_';
+    })
+    .join('');
+}

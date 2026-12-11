@@ -82,6 +82,8 @@ test('首頁快速開始：沿用上次學習頁的設定，也可以去改', as
   await expect(page.getByTestId('quick-start')).toHaveCount(0); // 還沒用學習頁練過
   await page.goto('/#learn');
   const form = page.locator('form', { has: page.getByRole('heading', { name: '開始練習' }) });
+  // 等設定（引導時選的字庫）載入完再操作；並行跑測試時偶爾會在載入前就按「開始」
+  await expect(form.getByRole('checkbox', { name: /^國小（測試）/ })).toBeChecked();
   await form.getByRole('checkbox', { name: /^四選一：中選英/ }).uncheck();
   await form.getByLabel('單字數').fill('2');
   await form.getByLabel('順序').selectOption('original');

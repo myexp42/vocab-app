@@ -1,6 +1,6 @@
 import { autoStage, overallMastery, type ModeStat } from '../algorithms/mastery';
 import { dayDiff, reviewPriority, sortReviews } from '../algorithms/schedule';
-import { ALGORITHM_VERSION, ENABLED_MODES, MASTERY, PRIORITY } from '../config/algorithm';
+import { ALGORITHM_VERSION, ENABLED_MODES, MASTERY, PRACTICE_MODES, PRIORITY } from '../config/algorithm';
 import type { Settings } from '../config/app';
 import { getMeta, setMeta, type VocabDb } from '../db/schema';
 import { DomainError, STAGES, type Mode, type Stage } from '../domain/enums';
@@ -50,6 +50,8 @@ export interface TodayPlan {
 
 const enabled = (m: Mode) => ENABLED_MODES.includes(m);
 const valid = (a: Attempt) => a.quality !== null && enabled(a.mode);
+/** 有練習就算（含字母排列）：今日已學、連續天數、常錯排序用（ADR-009） */
+const practiced = (a: Attempt) => a.quality !== null && PRACTICE_MODES.includes(a.mode);
 
 export class ProgressService {
   constructor(
@@ -150,8 +152,8 @@ export class ProgressService {
     await this.ensureFresh();
     const overall = (await this.db.overall_progress.get(lexemeId)) ?? null;
     const modes = (await this.db.mode_progress.where('lexeme_id').equals(lexemeId).toArray())
-      .filter((m) => enabled(m.mode) && m.attempts > 0)
-      .sort((a, b) => ENABLED_MODES.indexOf(a.mode) - ENABLED_MODES.indexOf(b.mode));
+      .filter((m) => PRACTICE_MODES.includes(m.mode) && m.attempts > 0)
+      .sort((a, b) => PRACTICE_MODES.indexOf(a.mode) - PRACTICE_MODES.indexOf(b.mode));
     return { overall, modes, effective_stage: overall?.manual_stage ?? overall?.auto_stage ?? 'NEW' };
   }
 
@@ -253,14 +255,14 @@ export class ProgressService {
     });
 
     // 今天的作答
-    const todays = (await this.db.attempts.where('local_day').equals(today).toArray()).filter(valid);
+    const todays = (await this.db.attempts.where('local_day').equals(today).toArray()).filter(practiced);
     const doneToday = new Set(todays.map((a) => a.lexeme_id));
     const introduced = new Set<string>();
     for (const id of doneToday) {
       const earlier = await this.db.attempts
         .where('lexeme_id')
         .equals(id)
-        .filter((a) => valid(a) && a.local_day < today)
+        .filter((a) => practiced(a) && a.local_day < today)
         .count();
       if (!earlier) introduced.add(id);
     }
@@ -270,7 +272,7 @@ export class ProgressService {
     const since = toUtcIso(now - PRIORITY.errors_window_days * DAY_MS);
     const errors = new Map<string, number>();
     for (const a of await this.db.attempts.where('answered_at').aboveOrEqual(since).toArray())
-      if (valid(a) && (a.quality ?? 5) <= 2) errors.set(a.lexeme_id, (errors.get(a.lexeme_id) ?? 0) + 1);
+      if (practiced(a) && (a.quality ?? 5) <= 2) errors.set(a.lexeme_id, (errors.get(a.lexeme_id) ?? 0) + 1);
     const favs = new Set((await this.db.favorites.toArray()).map((f) => f.lexeme_id));
     const due: { lexeme_id: string; priority: number; due_at: string; last_seen_at: string | null }[] = [];
     for (const [id, mps] of progress) {

@@ -10,6 +10,7 @@ import { evidenceFactor, qualityOf, updateModeScore, type Outcome } from '../alg
 import { isSpellingCorrect, normalizeAnswer, similarity, spellingDiff } from '../algorithms/spelling';
 import {
   ENABLED_MODES,
+  PRACTICE_MODES,
   ALGORITHM_VERSION,
   MAX_ATTEMPTS_PER_ITEM,
   REQUEUE,
@@ -165,7 +166,7 @@ export class SessionService {
     if (!c.modes.length) throw new DomainError('VALIDATION_ERROR', '請至少選一種學習模式', 'modes');
     if (c.modes.some((m) => !MODES.includes(m)))
       throw new DomainError('VALIDATION_ERROR', '學習模式不正確', 'modes');
-    if (c.modes.some((m) => !ENABLED_MODES.includes(m)))
+    if (c.modes.some((m) => !PRACTICE_MODES.includes(m)))
       throw new DomainError('VALIDATION_ERROR', '選擇的學習模式目前沒有開放', 'modes');
     if (c.mcq_directions?.some((d) => d !== 'en_zh' && d !== 'zh_en'))
       throw new DomainError('VALIDATION_ERROR', '四選一方向不正確', 'mcq_directions');
@@ -488,8 +489,14 @@ export class SessionService {
           outcome = { kind: 'subjective', rating: input.self_rating };
           answer_raw = input.self_rating;
           if (input.self_rating === 'unknown') error_type = 'unknown';
-        } else if (item.mode === 'spelling') {
-          if (!input.answer?.trim()) throw new DomainError('VALIDATION_ERROR', '請輸入英文', 'answer');
+        } else if (item.mode === 'spelling' || item.mode === 'tiles') {
+          // 字母排列：answer 是排好的字串，判題與拼字相同（錯誤類型也記為拼字錯誤）
+          if (!input.answer?.trim())
+            throw new DomainError(
+              'VALIDATION_ERROR',
+              item.mode === 'tiles' ? '請排好字母' : '請輸入英文',
+              'answer',
+            );
           answer_normalized = normalizeAnswer(input.answer);
           is_correct = isSpellingCorrect(input.answer, item.word);
           outcome = {
@@ -800,7 +807,7 @@ export class SessionService {
     const changes = new Map<string, { mode: Mode; before: number; after: number }>();
     for (const it of items) {
       const list = byItem.get(it.id);
-      if (it.mode === 'spelling' || it.mode === 'zh_to_en') sum.hintable_items++;
+      if (it.mode === 'spelling' || it.mode === 'zh_to_en' || it.mode === 'tiles') sum.hintable_items++;
       if (!list?.length) continue;
       const first = list[0]!;
       const last = latest.get(it.id)!.at(-1)!;

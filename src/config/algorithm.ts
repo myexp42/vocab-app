@@ -9,6 +9,13 @@ export const ALGORITHM_VERSION = 'v2.0-m3';
  */
 export const ENABLED_MODES: readonly Mode[] = ['mcq', 'spelling', 'listening'];
 
+/**
+ * 學習頁可選的模式：開放模式＋字母排列（ADR-009）。
+ * 字母排列有自己的熟悉度，但不計入整體掌握度與階段判定、不自動排入今日任務，
+ * 所以掌握度、今日任務、智慧混合仍只看 ENABLED_MODES。
+ */
+export const PRACTICE_MODES: readonly Mode[] = [...ENABLED_MODES, 'tiles'];
+
 /** 7.1 六維權重 */
 export const MODE_WEIGHTS: Record<Mode, number> = {
   en_to_zh: 0.15,
@@ -17,6 +24,7 @@ export const MODE_WEIGHTS: Record<Mode, number> = {
   spelling: 0.25,
   listening: 0.2,
   flashcard: 0.1,
+  tiles: 0, // 字母排列不計入整體掌握度（ADR-009）；規格六維權重合計仍為 1
 };
 
 /** 7.2 evidence_factor */
@@ -28,6 +36,7 @@ export const EVIDENCE = {
     partial_reveal: 0.6,
     replay: 1.0,
     slow_audio: 0.85,
+    audio: 0.85, // 拼字題聽發音：比照慢速音訊
   } satisfies Record<HintType, number>,
   retry: 0.7,
   slow_audio: 0.85,
@@ -45,7 +54,7 @@ export const FIRST_TRY_WRONG_PENALTY = 8;
 export const SPELLING_SEVERE_SIMILARITY = 0.5;
 
 /** 6.2 / D-12：可再答一次的模式（四選一、聽力答錯直接看答案） */
-export const RETRY_MODES: readonly Mode[] = ['spelling'];
+export const RETRY_MODES: readonly Mode[] = ['spelling', 'tiles'];
 export const MAX_ATTEMPTS_PER_ITEM = 2;
 
 // ---------------- M3（第 7.4–7.8 章，依 ADR-004／ADR-005 調整） ----------------

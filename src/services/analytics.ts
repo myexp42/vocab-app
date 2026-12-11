@@ -1,4 +1,4 @@
-import { ENABLED_MODES } from '../config/algorithm';
+import { ENABLED_MODES, PRACTICE_MODES } from '../config/algorithm';
 import { STATS } from '../config/app';
 import type { VocabDb } from '../db/schema';
 import { isSubjective, type Mode } from '../domain/enums';
@@ -163,8 +163,9 @@ export class AnalyticsService {
     const dueSet = new Set<string>();
     const scores = new Map<Mode, number[]>();
     await this.db.mode_progress.each((m) => {
-      if (!ENABLED_MODES.includes(m.mode) || m.attempts <= 0) return;
-      if (m.due_at && Date.parse(m.due_at) <= now) dueSet.add(m.lexeme_id);
+      if (!PRACTICE_MODES.includes(m.mode) || m.attempts <= 0) return;
+      // 字母排列不排進今日任務，所以不算「待複習」；但有自己的分數（ADR-009）
+      if (ENABLED_MODES.includes(m.mode) && m.due_at && Date.parse(m.due_at) <= now) dueSet.add(m.lexeme_id);
       scores.set(m.mode, [...(scores.get(m.mode) ?? []), m.score]);
     });
 
@@ -202,7 +203,7 @@ export class AnalyticsService {
       const last = latest.get(it.id)!.list.at(-1)!;
       if (last.is_correct === true || last.self_rating === 'remembered' || last.self_rating === 'fuzzy')
         finalOk++;
-      if (it.mode === 'spelling' || it.mode === 'zh_to_en') {
+      if (it.mode === 'spelling' || it.mode === 'zh_to_en' || it.mode === 'tiles') {
         hintable++;
         if (list.some((a) => a.hint_events.length)) hinted++;
       }
@@ -274,7 +275,7 @@ export class AnalyticsService {
       },
       trend: buildTrend(valid, today, g),
       books,
-      modes: ENABLED_MODES.map((m) => {
+      modes: PRACTICE_MODES.map((m) => {
         const list = scores.get(m) ?? [];
         const enough = list.length >= STATS.min_samples;
         return {

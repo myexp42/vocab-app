@@ -94,10 +94,12 @@ describe('UT-BAK-01 匯出／還原（SET-005、NFR-009）', () => {
 });
 
 describe('UT-BAK-REMIND 備份提醒（整合）', () => {
-  it('只有內建資料不提醒；有自訂資料且未備份 → 提醒；備份後清除；滿 200 題再提醒；滿 7 天再提醒', async () => {
+  it('只有內建資料不提醒；有自訂資料但剛開始不提醒，滿天數才提醒；備份後清除；滿 200 題再提醒；滿 7 天再提醒', async () => {
     expect((await reminderState(db, clock, remind)).due).toBe(false);
     const wb = await cat.createWordbook('A');
     await cat.addWord({ wordbook_id: wb.id, word: 'owl', meaning_zh: '貓頭鷹', part_of_speech: 'noun' });
+    expect((await reminderState(db, clock, remind)).due).toBe(false); // 第一次使用不跳提醒
+    clock.advance(7 * 86_400_000);
     expect(await reminderState(db, clock, remind)).toMatchObject({ due: true, reason: 'never' });
 
     await markBackedUp(db, clock);

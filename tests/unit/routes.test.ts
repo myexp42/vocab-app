@@ -10,8 +10,9 @@ describe('導覽與列舉（4.1、附錄 A）', () => {
     expect(parseRoute('#nope')).toBe('home');
     expect(parseRoute('#stats')).toBe('stats');
   });
-  it('六種模式，主觀三種', () => {
-    expect(MODES).toHaveLength(6);
+  it('規格六種模式＋字母排列（ADR-009），主觀三種', () => {
+    expect(MODES).toHaveLength(7);
+    expect(MODES).toContain('tiles');
     expect(MODES.filter(isSubjective)).toEqual(['en_to_zh', 'zh_to_en', 'flashcard']);
   });
 });
