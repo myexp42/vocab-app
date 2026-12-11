@@ -1,0 +1,11 @@
+dist
+dev-dist
+node_modules
+playwright-report
+test-results
+package-lock.json
+docs/**/*.md
+dist-artifact
+dist-e2e
+src/db/seed-data/official.ts
+scripts/official-seed/*.json
