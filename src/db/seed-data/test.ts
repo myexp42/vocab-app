@@ -1,0 +1,80 @@
+import type { SeedData } from '../seed';
+
+// DATA-04 / 規格 8.5：小型「測試種子」，不是正式課綱字庫（自動測試與開發用）。
+// 中文、詞性、例句與翻譯由 Claude 撰寫；音標無來源，一律留空（不猜測）。
+export const TEST_SEED: SeedData = {
+  version: 1,
+  label: '測試種子 v1（非正式課綱字庫）',
+  source: '由 Claude 撰寫的測試資料',
+  books: [
+    {
+      id: 'builtin-elementary',
+      level: 'elementary',
+      name: '國小（測試）',
+      rows: [
+        ['apple', 'noun', '蘋果', 'I eat an apple every day.', '我每天吃一顆蘋果。'],
+        ['cat', 'noun', '貓', 'The cat is sleeping on the sofa.', '貓在沙發上睡覺。'],
+        ['dog', 'noun', '狗', 'My dog likes to run in the park.', '我的狗喜歡在公園跑步。'],
+        ['book', 'noun', '書', 'This book is very interesting.', '這本書很有趣。'],
+        ['happy', 'adj', '快樂的', 'She is happy today.', '她今天很快樂。'],
+        ['run', 'verb', '跑', 'We run to school.', '我們跑去學校。'],
+        ['water', 'noun', '水', 'Please give me some water.', '請給我一些水。'],
+        ['red', 'adj', '紅色的', 'I have a red bag.', '我有一個紅色的包包。'],
+        ['school', 'noun', '學校', 'Our school is near the river.', '我們的學校在河邊。'],
+        ['friend', 'noun', '朋友', 'Tom is my best friend.', '湯姆是我最好的朋友。'],
+        ['big', 'adj', '大的', 'That is a big tree.', '那是一棵大樹。'],
+        ['eat', 'verb', '吃', 'We eat lunch at noon.', '我們中午吃午餐。'],
+      ],
+    },
+    {
+      id: 'builtin-junior',
+      level: 'junior_high',
+      name: '國中（測試）',
+      rows: [
+        ['apple', 'noun', '蘋果', 'An apple a day keeps the doctor away.', '一天一蘋果，醫生遠離我。'],
+        ['bank', 'noun', '銀行', 'My mother works at a bank.', '我媽媽在銀行工作。'],
+        ['bank', 'noun', '河岸', 'They sat on the bank of the river.', '他們坐在河岸上。'],
+        ['borrow', 'verb', '借入', 'Can I borrow your pen?', '我可以借你的筆嗎？'],
+        ['dangerous', 'adj', '危險的', 'It is dangerous to swim here.', '在這裡游泳很危險。'],
+        ['decide', 'verb', '決定', 'I decided to study harder.', '我決定更努力讀書。'],
+        ['experience', 'noun', '經驗', 'She has a lot of teaching experience.', '她有很多教學經驗。'],
+        ['light', 'noun', '光；燈', 'Turn on the light, please.', '請把燈打開。'],
+        ['light', 'adj', '輕的', 'This box is light.', '這個箱子很輕。'],
+        ['prepare', 'verb', '準備', 'We need to prepare for the test.', '我們需要準備考試。'],
+        ['quiet', 'adj', '安靜的', 'Please be quiet in the library.', '在圖書館裡請保持安靜。'],
+        ['successful', 'adj', '成功的', 'The party was very successful.', '這場派對非常成功。'],
+      ],
+    },
+    {
+      id: 'builtin-senior',
+      level: 'senior_high',
+      name: '高中（測試）',
+      rows: [
+        [
+          'abandon',
+          'verb',
+          '拋棄；放棄',
+          'They had to abandon the car in the snow.',
+          '他們不得不把車丟在雪地裡。',
+        ],
+        ['ability', 'noun', '能力', 'He has the ability to solve hard problems.', '他有解決難題的能力。'],
+        ['absorb', 'verb', '吸收', 'Plants absorb water through their roots.', '植物透過根部吸收水分。'],
+        ['accurate', 'adj', '準確的', 'The report is accurate.', '這份報告很準確。'],
+        ['achieve', 'verb', '達成', 'She achieved her goal.', '她達成了她的目標。'],
+        ['benefit', 'noun', '好處', 'Exercise has many benefits.', '運動有很多好處。'],
+        ['consider', 'verb', '考慮', 'Please consider my idea.', '請考慮我的想法。'],
+        ['efficient', 'adj', '有效率的', 'This machine is very efficient.', '這台機器非常有效率。'],
+        ['environment', 'noun', '環境', 'We should protect the environment.', '我們應該保護環境。'],
+        [
+          'influence',
+          'noun',
+          '影響',
+          'Parents have a great influence on children.',
+          '父母對孩子有很大的影響。',
+        ],
+        ['obvious', 'adj', '明顯的', 'The answer is obvious.', '答案很明顯。'],
+        ['reluctant', 'adj', '不情願的', 'He was reluctant to leave.', '他不情願離開。'],
+      ],
+    },
+  ],
+};
