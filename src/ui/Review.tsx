@@ -12,6 +12,7 @@ import { SessionService } from '../services/session';
 import { effectiveTimeZone } from '../services/settings';
 import { CollectionManager, FavoritePanel, FavoriteStar } from './Favorites';
 import { MODE_LABEL, playSession } from './Learn';
+import { primeTts } from '../lib/tts';
 import { WordProgressPanel } from './Progress';
 import { Dialog, Notice, errorText, fmtDateTime } from './kit';
 
@@ -86,6 +87,7 @@ function usePractice(source: 'errors' | 'favorites') {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const start = async (ids: string[]) => {
+    if (settings.auto_play_audio) primeTts(); // 必須在第一個 await 之前（iOS）
     setBusy(true);
     setErr('');
     try {

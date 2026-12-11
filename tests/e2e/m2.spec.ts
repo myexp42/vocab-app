@@ -125,6 +125,34 @@ test('字母排列：設定改成按「送出」＋多 2 個干擾字母', async
   await expect(page.getByRole('heading', { name: '✓ 答對了' })).toBeVisible();
 });
 
+test('按「跳過」不會再唸一次；答錯才唸正確發音', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __said: string[] };
+    w.__said = [];
+    const s = window.speechSynthesis;
+    const orig = s.speak.bind(s);
+    s.speak = (u: SpeechSynthesisUtterance) => {
+      if (u.text.trim()) w.__said.push(u.text);
+      orig(u);
+    };
+  });
+  await page.goto('/#prefs');
+  await page.getByLabel('自動播放發音').uncheck(); // 只看作答後的發音
+  await setup(page, { modes: ['拼字'], count: 2 });
+  await expect(page.locator('.q-word')).toContainText('蘋果');
+  await page.getByRole('button', { name: '跳過' }).click();
+  await expect(page.getByRole('heading', { name: '已跳過' })).toBeVisible();
+  await page.waitForTimeout(2500); // 無頭瀏覽器沒有語音清單，發音前最多等 1.5 秒
+  expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([]);
+  await page.getByRole('button', { name: '下一題' }).click();
+  await page.getByLabel('輸入英文').fill('zzz');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '✕ 答錯了' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said.length))
+    .toBe(1);
+});
+
 test('聽力：可播放就作答；無法播放時可技術跳過且不計分（AC-004）', async ({ page }) => {
   await setup(page, { modes: ['聽力'], count: 1 });
   const skip = page.getByRole('button', { name: '跳過本題（不計分）' });

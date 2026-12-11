@@ -65,13 +65,33 @@ describe('tts（iOS 發音延遲／漏念修正）', () => {
     expect(calls).toEqual(['resume', 'speak:cat']);
   });
 
-  it('第一次點畫面時播無聲語音解鎖，之後不再重複', async () => {
-    const { calls, listeners } = setup({ speaking: false });
-    const { warmUpTts } = await import('../../src/lib/tts');
-    warmUpTts();
-    expect(listeners.has('click')).toBe(true);
-    listeners.get('click')!();
-    expect(calls).toEqual(['speak: (muted)']);
-    expect(listeners.size).toBe(0); // touchend、click 都移除
+  it("按開始的當下先唸「Let's go!」（同步呼叫 speak），第一題等它念完再念、不會把它切掉", async () => {
+    const { calls, synth } = setup({ speaking: false });
+    // 讓「Let's go!」保持在念的狀態，直到手動結束
+    let endPrime: (() => void) | null = null;
+    synth.speak.mockImplementationOnce((u: FakeUtterance) => {
+      calls.push('speak:' + u.text);
+      synth.speaking = true;
+      endPrime = () => {
+        synth.speaking = false;
+        u.onend?.();
+      };
+    });
+    const { primeTts, speak } = await import('../../src/lib/tts');
+    primeTts();
+    expect(calls).toEqual(["speak:Let's go!"]); // 同步：還在點擊當下
+    const p = speak('apple');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toEqual(["speak:Let's go!"]); // 第一題在等
+    endPrime!();
+    await p;
+    expect(calls).toEqual(["speak:Let's go!", 'speak:apple']); // 沒有 cancel
+  });
+
+  it("正在念別的時候不再唸「Let's go!」", async () => {
+    const { calls } = setup({ speaking: true });
+    const { primeTts } = await import('../../src/lib/tts');
+    primeTts();
+    expect(calls).toEqual([]);
   });
 });

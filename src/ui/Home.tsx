@@ -10,6 +10,7 @@ import { localDay } from '../lib/clock';
 import type { Session } from '../domain/learning';
 import type { TodayPlan } from '../services/progress';
 import { kindsText, playSession, sanitizeConfig } from './Learn';
+import { primeTts } from '../lib/tts';
 import { Field, Notice, errorText } from './kit';
 
 /** FLOW-001：首次使用只問必要設定 */
@@ -117,6 +118,7 @@ function TodayCard({ resumable }: { resumable: Session | null }) {
     (resumable.config.source ?? 'today') === 'today' &&
     resumable.local_day === localDay(clock.now(), tz);
   const start = async () => {
+    if (settings.auto_play_audio) primeTts(); // 必須在第一個 await 之前（iOS）
     setBusy(true);
     setErr('');
     try {
@@ -161,7 +163,13 @@ function TodayCard({ resumable }: { resumable: Session | null }) {
         </li>
       </ul>
       {resumeToday ? (
-        <button className="btn primary big" onClick={() => playSession(resumable.id)}>
+        <button
+          className="btn primary big"
+          onClick={() => {
+            if (settings.auto_play_audio) primeTts();
+            playSession(resumable.id);
+          }}
+        >
           繼續今日任務（{resumable.cursor} / {resumable.total} 題）
         </button>
       ) : tasks > 0 ? (
@@ -209,6 +217,7 @@ function QuickStart() {
   if (!last || !names) return null;
 
   const start = async () => {
+    if (settings.auto_play_audio) primeTts(); // 必須在第一個 await 之前（iOS）
     setBusy(true);
     setErr('');
     try {

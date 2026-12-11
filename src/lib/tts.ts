@@ -19,6 +19,8 @@ export const CANCEL_GAP_MS = 80;
 
 let cached: SpeechSynthesisVoice | null | undefined;
 let current: SpeechSynthesisUtterance | null = null;
+/** 開始練習時唸的「Let's go!」還沒念完：第一題要等它念完，不要把它切掉 */
+let priming: Promise<void> | null = null;
 
 function pick(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
   return (
@@ -62,6 +64,7 @@ async function webAvailable(): Promise<boolean> {
 async function webSpeak(text: string, opts: { slow?: boolean } = {}): Promise<void> {
   if (!(await webAvailable())) throw new DomainError('AUDIO_UNAVAILABLE', '發音目前無法播放', 'audio');
   const voice = await englishVoice();
+  if (priming) await priming;
   // iOS Safari：cancel() 後立刻 speak() 常被吞掉或延遲，造成「點好幾次才念」。
   // 只在真的有東西在念時才 cancel，並稍等再念；沒在念就直接念。
   if (speechSynthesis.speaking || speechSynthesis.pending) {
@@ -75,6 +78,7 @@ async function webSpeak(text: string, opts: { slow?: boolean } = {}): Promise<vo
     u.lang = voice?.lang ?? 'en-US';
     if (voice) u.voice = voice;
     u.rate = opts.slow ? SLOW_RATE : NORMAL_RATE;
+    u.volume = 1;
     const done = () => {
       clearTimeout(guard);
       if (current === u) current = null;
@@ -96,27 +100,42 @@ async function webSpeak(text: string, opts: { slow?: boolean } = {}): Promise<vo
   });
 }
 
-/**
- * App 啟動時呼叫：先載入語音清單，並在第一次點畫面時播一段無聲語音「解鎖」。
- * iOS 只允許在點擊當下開始念；第一次念若要等語音清單，會離開點擊當下而被擋掉。
- */
+/** App 啟動時呼叫：先載入語音清單，第一次念的時候不用等 */
 export function warmUpTts(): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   void englishVoice();
-  const unlock = () => {
-    window.removeEventListener('touchend', unlock, true);
-    window.removeEventListener('click', unlock, true);
-    try {
-      if (speechSynthesis.speaking || speechSynthesis.pending) return;
-      const u = new SpeechSynthesisUtterance(' ');
-      u.volume = 0;
-      speechSynthesis.speak(u);
-    } catch {
-      /* 不支援時略過 */
-    }
-  };
-  window.addEventListener('touchend', unlock, true);
-  window.addEventListener('click', unlock, true);
+}
+
+/**
+ * 按「開始」「繼續」的當下呼叫（必須在點擊處理的第一個 await 之前）：先唸一句「Let's go!」。
+ * iOS 只允許在點擊當下開始念；題目要先建好（約 1～2 秒），第一題的自動發音已經離開點擊當下，
+ * 會被擋掉。先在點擊當下真的念一句，之後的自動發音才能播放（ADR-009 後的 iPhone 實測）。
+ */
+export function primeTts(text = "Let's go!"): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    if (speechSynthesis.speaking || speechSynthesis.pending) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = cached?.lang ?? 'en-US';
+    if (cached) u.voice = cached;
+    u.rate = NORMAL_RATE;
+    u.volume = 1;
+    priming = new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(guard);
+        if (current === u) current = null;
+        priming = null;
+        resolve();
+      };
+      const guard = setTimeout(finish, 2000); // 沒有 end 事件時最多等 2 秒（這句約 1 秒）
+      u.onend = finish;
+      u.onerror = finish;
+    });
+    current = u;
+    speechSynthesis.speak(u);
+  } catch {
+    priming = null; /* 不支援時略過 */
+  }
 }
 
 function webStop(): void {

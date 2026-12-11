@@ -19,7 +19,7 @@ import type { WordbookSummary } from '../services/catalog';
 import { effectiveTimeZone } from '../services/settings';
 import { newId } from '../lib/id';
 import { createRng, shuffled } from '../lib/random';
-import { speak, stopSpeaking } from '../lib/tts';
+import { primeTts, speak, stopSpeaking } from '../lib/tts';
 import { Field, Notice, errorText } from './kit';
 
 // SCR-06 設定、SCR-07 作答、SCR-08 回饋、SCR-09 結果（M2）
@@ -105,7 +105,7 @@ export function playSession(id: string): void {
 
 export function LearnPage() {
   const svc = useSessionService();
-  const { saveSettings } = useApp();
+  const { saveSettings, settings } = useApp();
   const [view, setView] = useState<View>(() =>
     pendingPlay ? { k: 'play', id: pendingPlay } : { k: 'setup' },
   );
@@ -132,6 +132,7 @@ export function LearnPage() {
       <SummaryView
         sessionId={view.id}
         onAgain={async (cfg) => {
+          if (settings.auto_play_audio) primeTts();
           const s = await svc.createSession(cfg);
           setView({ k: 'play', id: s.id });
         }}
@@ -150,7 +151,13 @@ export function LearnPage() {
             ，已完成 {resumable.cursor} / {resumable.total} 題{resumable.status === 'PAUSED' && '（已暫停）'}
           </p>
           <div className="row">
-            <button className="btn primary" onClick={() => setView({ k: 'play', id: resumable.id })}>
+            <button
+              className="btn primary"
+              onClick={() => {
+                if (settings.auto_play_audio) primeTts();
+                setView({ k: 'play', id: resumable.id });
+              }}
+            >
               繼續
             </button>
             <button
@@ -169,6 +176,7 @@ export function LearnPage() {
       <SetupForm
         initial={lastConfig}
         onStart={async (cfg) => {
+          if (settings.auto_play_audio) primeTts(); // 必須在第一個 await 之前（iOS）
           setLastConfig(cfg);
           const s = await svc.createSession(cfg);
           await saveSettings({ last_session: cfg, order: cfg.order });
@@ -475,7 +483,9 @@ function Player({
       setLastStep(await svc.isLastStep(sessionId));
       setSt({ item, phase: 'feedback', result: r });
       bump();
-      if (item.mode !== 'listening' && r.correct === false) speak(item.word).catch(() => undefined);
+      // 答錯時再唸一次正確發音；按「跳過」不唸
+      if (item.mode !== 'listening' && r.correct === false && r.attempt.error_type !== 'skipped')
+        speak(item.word).catch(() => undefined);
     } catch (e) {
       setErr(errorText(e));
     } finally {
