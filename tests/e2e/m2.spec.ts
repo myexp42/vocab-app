@@ -126,15 +126,37 @@ test('字母排列：設定改成按「送出」＋多 2 個干擾字母', async
 });
 
 test('按「跳過」不會再唸一次；答錯才唸正確發音', async ({ page }) => {
+  // 換成假的語音引擎，只記錄念了什麼：CI 的 WebKit 沒有可用的語音，不能靠真的 speechSynthesis
   await page.addInitScript(() => {
-    const w = window as unknown as { __said: string[] };
-    w.__said = [];
-    const s = window.speechSynthesis;
-    const orig = s.speak.bind(s);
-    s.speak = (u: SpeechSynthesisUtterance) => {
-      if (u.text.trim()) w.__said.push(u.text);
-      orig(u);
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    const synth = {
+      speaking: false,
+      pending: false,
+      paused: false,
+      getVoices: () => [{ lang: 'en-US', name: 'Fake', default: true, localService: true, voiceURI: 'fake' }],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      cancel: () => undefined,
+      resume: () => undefined,
+      speak: (u: { text: string; onend?: () => void }) => {
+        if (u.text.trim()) said.push(u.text);
+        setTimeout(() => u.onend?.(), 10);
+      },
     };
+    Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', {
+      value: class {
+        lang = '';
+        rate = 1;
+        volume = 1;
+        voice: unknown = null;
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(public text: string) {}
+      },
+      configurable: true,
+    });
   });
   await page.goto('/#prefs');
   await page.getByLabel('自動播放發音').uncheck(); // 只看作答後的發音
@@ -142,7 +164,7 @@ test('按「跳過」不會再唸一次；答錯才唸正確發音', async ({ pa
   await expect(page.locator('.q-word')).toContainText('蘋果');
   await page.getByRole('button', { name: '跳過' }).click();
   await expect(page.getByRole('heading', { name: '已跳過' })).toBeVisible();
-  await page.waitForTimeout(2500); // 無頭瀏覽器沒有語音清單，發音前最多等 1.5 秒
+  await page.waitForTimeout(1000);
   expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([]);
   await page.getByRole('button', { name: '下一題' }).click();
   await page.getByLabel('輸入英文').fill('zzz');
